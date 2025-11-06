@@ -3,17 +3,20 @@ import { SideMenu } from './components/SideMenu';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { EditorView } from './components/EditorView';
 import { AssetStudio } from './components/AssetStudio';
+import { AnimatorWorkspace } from './components/AnimatorWorkspace';
 import { CompilerView } from './components/CompilerView';
 import { SettingsScreen } from './components/SettingsScreen';
 import { ProjectSetupWizard } from './components/ProjectSetupWizard';
 import { type Project, type Asset, type Character, type StyleArchetype, type Page, type Settings, Cover, Folder } from './types';
 import { storyScript } from './story';
 import { Icon } from './components/Icon';
+import { ToolSelectionScreen } from './components/ToolSelectionScreen';
 
 // Helper to migrate a project to include new folder structure
 const migrateProject = (project: any): Project => {
     return {
         ...project,
+        type: project.type || 'storybook',
         folders: project.folders || [],
         characters: (project.characters || []).map((c: any) => ({...c, folderId: c.folderId !== undefined ? c.folderId : null })),
         styleArchetypes: (project.styleArchetypes || []).map((a: any) => ({...a, folderId: a.folderId !== undefined ? a.folderId : null })),
@@ -30,6 +33,7 @@ const migrateProject = (project: any): Project => {
         },
         sequence: project.sequence || [],
         generationsCompleted: project.generationsCompleted || 0,
+        animationTimeline: project.animationTimeline || [],
     };
 }
 
@@ -57,6 +61,7 @@ const createGabrielProject = (): Project => {
   return {
     id: 'proj-gabriel-the-brave',
     title: 'Gabriel, the Brave',
+    type: 'storybook',
     bookSize: '10" x 8" Landscape',
     pages: initialPages,
     characters: [{ id: `char-${Date.now()}`, name: 'Gabriel', references: [], modelStatus: 'none', useTrainedModel: false, folderId: null }],
@@ -69,6 +74,7 @@ const createGabrielProject = (): Project => {
     cover,
     sequence: [],
     generationsCompleted: 0,
+    animationTimeline: [],
   };
 };
 
@@ -102,8 +108,9 @@ const App: React.FC = () => {
       }
   });
   
+  const [activeTool, setActiveTool] = useState<'storybook' | 'video' | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
-  const [activeView, setActiveView] = useState<'editor' | 'assetStudio' | 'compiler' | 'settings'>('editor');
+  const [activeView, setActiveView] = useState<'editor' | 'assetStudio' | 'animator' | 'compiler' | 'settings'>('editor');
   const [isMenuCollapsed, setIsMenuCollapsed] = useState<boolean>(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   
@@ -148,15 +155,18 @@ const App: React.FC = () => {
 
   const handleSelectProject = (projectId: string) => {
     setActiveProjectId(projectId);
-    setActiveView('editor');
+    const projectType = projects.find(p => p.id === projectId)?.type;
+    setActiveView(projectType === 'storybook' ? 'editor' : 'animator');
   };
 
   const handleCreateProject = (title: string, bookSize: string, pages: Page[]) => {
+      if (!activeTool) return;
       const newProject: Project = {
           id: `proj-${Date.now()}`,
           title,
-          bookSize,
-          pages,
+          type: activeTool,
+          bookSize: activeTool === 'storybook' ? bookSize : undefined,
+          pages: activeTool === 'storybook' ? pages : [],
           characters: [],
           styleArchetypes: [],
           backgrounds: [],
@@ -174,9 +184,16 @@ const App: React.FC = () => {
           },
           sequence: [],
           generationsCompleted: 0,
+          animationTimeline: [],
       };
       setProjects(prev => [...prev, newProject]);
-      setProjectForSetup(newProject);
+      
+      if (activeTool === 'storybook' && pages.length > 0) {
+        setProjectForSetup(newProject);
+      } else {
+        setActiveProjectId(newProject.id);
+        setActiveView(activeTool === 'storybook' ? 'editor' : 'animator');
+      }
   };
 
   const handleSetupComplete = (updatedProject: Project) => {
@@ -211,6 +228,10 @@ const App: React.FC = () => {
   };
   // ---
 
+  if (!activeTool) {
+    return <ToolSelectionScreen onSelectTool={setActiveTool} />;
+  }
+
   if (projectForSetup) {
     return <ProjectSetupWizard project={projectForSetup} onComplete={handleSetupComplete} />;
   }
@@ -221,6 +242,7 @@ const App: React.FC = () => {
         projects={projects}
         onSelectProject={handleSelectProject}
         onCreateProject={handleCreateProject}
+        activeTool={activeTool}
       />
     );
   }
@@ -229,6 +251,67 @@ const App: React.FC = () => {
       handleUpdateProject(activeProject.id, updates);
   };
   
+  let currentView: React.ReactNode;
+  if (activeTool === 'storybook') {
+    switch (activeView) {
+        case 'editor':
+            currentView = <EditorView 
+                key={activeProject.id}
+                project={activeProject} 
+                onProjectUpdate={handleUpdateActiveProject}
+                onError={setError}
+                isWalkthroughActive={isWalkthroughActive}
+              />;
+            break;
+        case 'assetStudio':
+            currentView = <AssetStudio
+                key={activeProject.id}
+                project={activeProject}
+                onProjectUpdate={handleAssetUpdate}
+                onError={setError}
+              />;
+            break;
+        case 'compiler':
+            currentView = <CompilerView
+                    key={`${activeProject.id}-compiler`}
+                    project={activeProject}
+                    onProjectUpdate={handleUpdateActiveProject}
+                    onError={setError}
+                />;
+            break;
+        case 'settings':
+            currentView = <SettingsScreen settings={settings} onSettingsChange={handleSettingsChange} />;
+            break;
+        default:
+            currentView = <div/>;
+    }
+  } else { // activeTool === 'video'
+     switch (activeView) {
+        case 'animator':
+            currentView = <AnimatorWorkspace
+                key={`${activeProject.id}-animator`}
+                project={activeProject}
+                onProjectUpdate={handleUpdateActiveProject}
+                onError={setError}
+              />;
+            break;
+        case 'assetStudio':
+             currentView = <AssetStudio
+                key={activeProject.id}
+                project={activeProject}
+                onProjectUpdate={handleAssetUpdate}
+                onError={setError}
+              />;
+            break;
+        case 'settings':
+            currentView = <SettingsScreen settings={settings} onSettingsChange={handleSettingsChange} />;
+            break;
+        default:
+            currentView = <div/>;
+     }
+  }
+
+
   return (
     <div className="h-screen w-screen flex font-sans bg-black relative">
       {isMobileMenuOpen && (
@@ -248,6 +331,7 @@ const App: React.FC = () => {
         onToggleWalkthrough={() => setIsFirstTimeUser(prev => !prev)}
         isMobileOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
+        activeTool={activeTool}
       />
       
       {error && (
@@ -265,39 +349,13 @@ const App: React.FC = () => {
              <div className="flex items-center gap-2">
                 <Icon name="book" className="w-6 h-6 text-yellow-400 flex-shrink-0" />
                 <span className="text-md font-bold text-neutral-200 whitespace-nowrap">
-                    Storybook AI
+                    {activeTool === 'storybook' ? 'Storybook AI' : 'Animator AI'}
                 </span>
             </div>
         </header>
 
         <div className="flex-1 flex overflow-hidden">
-            {activeView === 'editor' && (
-              <EditorView 
-                key={activeProject.id}
-                project={activeProject} 
-                onProjectUpdate={handleUpdateActiveProject}
-                onError={setError}
-                onGenerationComplete={() => handleGenerationComplete(activeProject.id)}
-                isWalkthroughActive={isWalkthroughActive}
-              />
-            )}
-            {activeView === 'assetStudio' && (
-              <AssetStudio
-                key={activeProject.id}
-                project={activeProject}
-                onProjectUpdate={handleAssetUpdate}
-                onError={setError}
-              />
-            )}
-            {activeView === 'compiler' && (
-                <CompilerView
-                    key={`${activeProject.id}-compiler`}
-                    project={activeProject}
-                    onProjectUpdate={handleUpdateActiveProject}
-                    onError={setError}
-                />
-            )}
-            {activeView === 'settings' && <SettingsScreen settings={settings} onSettingsChange={handleSettingsChange} />}
+            {currentView}
         </div>
       </main>
     </div>

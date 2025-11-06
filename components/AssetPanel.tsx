@@ -22,12 +22,13 @@ interface AssetPanelProps {
   onSelectedStyleArchetypeIdChange: (id: string | null) => void;
   
   onBackgroundsUpload: (assets: Asset[], folderId: string | null) => void;
-  onBackgroundSelect: (asset: Asset) => void;
+  onBackgroundSelect?: (asset: Asset) => void;
   onBackgroundGenerate: (prompt: string, folderId: string | null) => void;
   isGeneratingBackground: boolean;
-  selectedBackgroundIds: string[];
-  styleSource: StyleSource;
-  onStyleSourceChange: (source: StyleSource) => void;
+  selectedBackgroundIds?: string[];
+  styleSource?: StyleSource;
+  onStyleSourceChange?: (source: StyleSource) => void;
+  tool?: 'storybook' | 'video';
 }
 
 type ActiveTab = 'backgrounds' | 'character' | 'style' | 'props';
@@ -253,7 +254,7 @@ const CharacterModelTrainer: React.FC<{
 
 
 export const AssetPanel: React.FC<AssetPanelProps> = (props) => {
-  const { project, onProjectUpdate } = props;
+  const { project, onProjectUpdate, tool = 'storybook' } = props;
   const { characters, styleArchetypes, backgrounds, props: projectProps, folders } = project;
 
   const [activeTab, setActiveTab] = React.useState<ActiveTab>('character');
@@ -373,7 +374,7 @@ export const AssetPanel: React.FC<AssetPanelProps> = (props) => {
         <TabButton tab="character" label="Character" icon="character" />
         <TabButton tab="backgrounds" label="Scenes" icon="scene" />
         <TabButton tab="props" label="Props" icon="cube" />
-        <TabButton tab="style" label="Style" icon="palette" />
+        {tool === 'storybook' && <TabButton tab="style" label="Style" icon="palette" />}
       </div>
       <div className="flex-grow p-4 overflow-y-auto">
         {activeTab === 'backgrounds' && (
@@ -395,9 +396,9 @@ export const AssetPanel: React.FC<AssetPanelProps> = (props) => {
                     {backgrounds.filter(bg => bg.folderId === activeBackgroundFolderId).map(bg => (
                         <div
                         key={bg.id}
-                        onClick={() => props.onBackgroundSelect(bg)}
+                        onClick={() => props.onBackgroundSelect?.(bg)}
                         className={`relative rounded-md overflow-hidden cursor-pointer aspect-square ring-2 ring-offset-2 ring-offset-neutral-900 transition-all ${
-                            props.selectedBackgroundIds.includes(bg.id) ? 'ring-yellow-400' : 'ring-transparent hover:ring-yellow-500'
+                            props.selectedBackgroundIds?.includes(bg.id) ? 'ring-yellow-400' : 'ring-transparent hover:ring-yellow-500'
                         }`}
                         >
                         <img src={bg.dataUrl} alt={bg.name} className="object-cover w-full h-full" />
@@ -405,7 +406,7 @@ export const AssetPanel: React.FC<AssetPanelProps> = (props) => {
                     ))}
                 </div>
              </DropZone>
-            <GenerateBackground onGenerate={(prompt) => props.onBackgroundGenerate(prompt, activeBackgroundFolderId)} isLoading={props.isGeneratingBackground} characterStyleAvailable={characters.length > 0 && props.styleSource === 'character'}/>
+            <GenerateBackground onGenerate={(prompt) => props.onBackgroundGenerate(prompt, activeBackgroundFolderId)} isLoading={props.isGeneratingBackground} characterStyleAvailable={tool === 'storybook' && characters.length > 0 && props.styleSource === 'character'}/>
           </div>
         )}
         {activeTab === 'character' && (
@@ -506,7 +507,7 @@ export const AssetPanel: React.FC<AssetPanelProps> = (props) => {
             )}
           </div>
         )}
-        {activeTab === 'style' && (
+        {tool === 'storybook' && activeTab === 'style' && (
           <div>
             <h3 className="text-lg font-semibold mb-3">Illustration Style Source</h3>
             <p className="text-sm text-neutral-400 mb-4">
@@ -514,7 +515,7 @@ export const AssetPanel: React.FC<AssetPanelProps> = (props) => {
             </p>
             <div className="space-y-3">
                  <button 
-                    onClick={() => props.onStyleSourceChange('character')}
+                    onClick={() => props.onStyleSourceChange?.('character')}
                     className={`w-full text-left p-3 rounded-md border-2 transition-colors flex items-center gap-4 ${props.styleSource === 'character' ? 'bg-yellow-400/10 border-yellow-400' : 'bg-neutral-800/50 border-neutral-800 hover:border-neutral-600'}`}
                     disabled={characters.length === 0}
                 >
@@ -526,7 +527,7 @@ export const AssetPanel: React.FC<AssetPanelProps> = (props) => {
                     </div>
                 </button>
                  <button 
-                    onClick={() => props.onStyleSourceChange('background')}
+                    onClick={() => props.onStyleSourceChange?.('background')}
                     className={`w-full text-left p-3 rounded-md border-2 transition-colors flex items-center gap-4 ${props.styleSource === 'background' ? 'bg-yellow-400/10 border-yellow-400' : 'bg-neutral-800/50 border-neutral-800 hover:border-neutral-600'}`}
                 >
                     <Icon name="scene" className={`w-6 h-6 ${props.styleSource === 'background' ? 'text-yellow-400' : 'text-neutral-300'}`} />
@@ -536,7 +537,7 @@ export const AssetPanel: React.FC<AssetPanelProps> = (props) => {
                     </div>
                 </button>
                  <button 
-                    onClick={() => props.onStyleSourceChange('archetype')}
+                    onClick={() => props.onStyleSourceChange?.('archetype')}
                     className={`w-full text-left p-3 rounded-md border-2 transition-colors flex items-center gap-4 ${props.styleSource === 'archetype' ? 'bg-yellow-400/10 border-yellow-400' : 'bg-neutral-800/50 border-neutral-800 hover:border-neutral-600'}`}
                     disabled={styleArchetypes.length === 0}
                 >

@@ -1,4 +1,4 @@
-import { GoogleGenAI, Modality, Type } from "@google/genai";
+import { GoogleGenAI, Modality, Type, GenerateVideosOperation, Video } from "@google/genai";
 import { type Asset, type StyleSource, type SceneAnalysis, type Selection, type Character } from '../types';
 
 if (!process.env.API_KEY) {
@@ -8,23 +8,45 @@ if (!process.env.API_KEY) {
   console.warn("API_KEY environment variable not set. Gemini API calls will fail.");
 }
 
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY! });
 
 // --- Retry Logic ---
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-const withRetry = <T extends (...args: any[]) => Promise<any>>(
-  apiCall: T
-): T => {
-  return (async (...args: Parameters<T>): Promise<ReturnType<T>> => {
+// FIX: Correctly type the withRetry higher-order function to handle GeminiClient injection.
+const withRetry = <A extends any[], R>(
+  apiCall: (client: GeminiClient, ...args: A) => Promise<R>
+) => {
+  return async (...args: A): Promise<R> => {
     let retries = 3;
     let delay = 1000;
     while (retries > 0) {
       try {
-        return await apiCall(...args);
+        // Create a new instance right before the call to use the latest API key from the dialog
+        const ai = new GoogleGenAI({ apiKey: process.env.API_KEY! });
+        const models = {
+            ...ai.models,
+            generateVideos: ai.models.generateVideos.bind(ai.models),
+            generateContent: ai.models.generateContent.bind(ai.models),
+            generateImages: ai.models.generateImages.bind(ai.models),
+        };
+        const operations = {
+             ...ai.operations,
+            getVideosOperation: ai.operations.getVideosOperation.bind(ai.operations),
+        };
+        
+        const dynamicClient = { models, operations };
+
+        // Pass the dynamic client as the first argument to the actual API call
+        return await apiCall(dynamicClient, ...args);
       } catch (error: any) {
         let errorCode = 0;
         let isRetryable = false;
+
+        if (error.message?.includes("Requested entity was not found.")) {
+            // This specific error for Veo means the API key is likely invalid or not permissioned.
+            // It's not retryable in the traditional sense, but we want to bubble it up for the UI to handle.
+            throw error;
+        }
 
         try {
             // Errors from the API are often stringified JSON in the message
@@ -59,9 +81,101 @@ const withRetry = <T extends (...args: any[]) => Promise<any>>(
     }
     // Should not be reached, but satisfies TypeScript
     throw new Error("API call failed unexpectedly after exhausting retries.");
-  }) as T;
+  };
 };
-// --- End Retry Logic ---
+
+// --- API Client Type ---
+type GeminiClient = {
+    models: Pick<GoogleGenAI['models'], 'generateVideos' | 'generateContent' | 'generateImages'>;
+    operations: Pick<GoogleGenAI['operations'], 'getVideosOperation'>;
+}
+
+// --- Video Generation ---
+
+export const generateInitialVideo = withRetry(async (
+    ai: GeminiClient,
+    prompt: string,
+    resolution: '720p' | '1080p',
+    aspectRatio: '16:9' | '9:16'
+): Promise<GenerateVideosOperation> => {
+    let operation = await ai.models.generateVideos({
+        model: 'veo-3.1-fast-generate-preview',
+        prompt: prompt,
+        config: {
+            numberOfVideos: 1,
+            resolution: resolution,
+            aspectRatio: aspectRatio
+        }
+    });
+    return operation;
+});
+
+export const generateVideoFromImage = withRetry(async (
+    ai: GeminiClient,
+    prompt: string,
+    sourceImage: { dataUrl: string; mimeType: string },
+    resolution: '720p' | '1080p',
+    aspectRatio: '16:9' | '9:16'
+): Promise<GenerateVideosOperation> => {
+    const base64Data = sourceImage.dataUrl.split(',')[1];
+    if (!base64Data) {
+        throw new Error("Invalid source image data URL.");
+    }
+
+    let operation = await ai.models.generateVideos({
+        model: 'veo-3.1-fast-generate-preview',
+        prompt: prompt,
+        image: {
+            imageBytes: base64Data,
+            mimeType: sourceImage.mimeType,
+        },
+        config: {
+            numberOfVideos: 1,
+            resolution: resolution,
+            aspectRatio: aspectRatio
+        }
+    });
+    return operation;
+});
+
+export const extendVideo = withRetry(async (
+    ai: GeminiClient,
+    prompt: string,
+    previousVideo: Video
+): Promise<GenerateVideosOperation> => {
+    let operation = await ai.models.generateVideos({
+        model: 'veo-3.1-generate-preview',
+        prompt: prompt,
+        video: previousVideo,
+        config: {
+            numberOfVideos: 1,
+            resolution: '720p',
+            aspectRatio: previousVideo.aspectRatio as '16:9' | '9:16',
+        }
+    });
+    return operation;
+});
+
+
+export const pollVideoOperation = withRetry(async (
+    ai: GeminiClient,
+    operation: GenerateVideosOperation
+): Promise<GenerateVideosOperation> => {
+    return await ai.operations.getVideosOperation({ operation: operation });
+});
+
+export const fetchVideoBlobUrl = withRetry(async (ai: GeminiClient, downloadUri: string): Promise<string> => {
+    // The response.body contains the MP4 bytes. You must append an API key when fetching from the download link.
+    const response = await fetch(`${downloadUri}&key=${process.env.API_KEY}`);
+    if (!response.ok) {
+        throw new Error(`Failed to download video: ${response.statusText}`);
+    }
+    const blob = await response.blob();
+    return URL.createObjectURL(blob);
+});
+
+
+// --- End Video Generation ---
 
 
 const fileToGenerativePart = (dataUrl: string, mimeType: string) => {
@@ -77,7 +191,7 @@ const fileToGenerativePart = (dataUrl: string, mimeType: string) => {
   };
 };
 
-export const generateBackground = withRetry(async (prompt: string, styleCharacter: Asset | null, bookSize: string | null): Promise<Asset> => {
+export const generateBackground = withRetry(async (ai: GeminiClient, prompt: string, styleCharacter: Asset | null, bookSize: string | null): Promise<Asset> => {
     try {
         let fullPrompt = prompt;
         if (styleCharacter) {
@@ -118,7 +232,6 @@ export const generateBackground = withRetry(async (prompt: string, styleCharacte
             name: prompt.substring(0, 20),
             dataUrl,
             mimeType,
-            // FIX: Added missing 'folderId' property to conform to the Asset type.
             folderId: null,
         };
 
@@ -131,7 +244,7 @@ export const generateBackground = withRetry(async (prompt: string, styleCharacte
     }
 });
 
-export const analyzeSceneImage = withRetry(async (background: Asset): Promise<SceneAnalysis> => {
+export const analyzeSceneImage = withRetry(async (ai: GeminiClient, background: Asset): Promise<SceneAnalysis> => {
     try {
         const model = 'gemini-2.5-flash';
         const imagePart = fileToGenerativePart(background.dataUrl, background.mimeType);
@@ -171,11 +284,11 @@ export const analyzeSceneImage = withRetry(async (background: Asset): Promise<Sc
 });
 
 export const editIllustration = withRetry(async (
+    ai: GeminiClient,
     compositeImage: Asset,
     editPrompt: string,
 ): Promise<{imageUrl: string; textResponse: string}> => {
     try {
-        // FIX: Use recommended model 'gemini-2.5-flash-image' instead of deprecated 'gemini-2.5-flash-image-preview'.
         const model = 'gemini-2.5-flash-image';
 
         const imagePart = fileToGenerativePart(compositeImage.dataUrl, compositeImage.mimeType);
@@ -232,10 +345,10 @@ Output ONLY the final, edited image.`;
 });
 
 export const inpaintImage = withRetry(async (
+    ai: GeminiClient,
     compositeImage: Asset
 ): Promise<{imageUrl: string; textResponse: string}> => {
     try {
-        // FIX: Use recommended model 'gemini-2.5-flash-image' instead of deprecated 'gemini-2.5-flash-image-preview'.
         const model = 'gemini-2.5-flash-image';
 
         const imagePart = fileToGenerativePart(compositeImage.dataUrl, compositeImage.mimeType);
@@ -293,12 +406,12 @@ Output ONLY the final, edited image.`;
 
 
 export const generateStyledAsset = withRetry(async (
+    ai: GeminiClient,
     prompt: string, 
     styleSourceAsset: Asset,
     contentSourceAsset: Asset | null
 ): Promise<Asset> => {
     try {
-        // FIX: Use recommended model 'gemini-2.5-flash-image' instead of deprecated 'gemini-2.5-flash-image-preview'.
         const model = 'gemini-2.5-flash-image';
         
         let fullPrompt: string;
@@ -369,7 +482,6 @@ Output ONLY the image.`;
             name: prompt,
             dataUrl: newImageUrl,
             mimeType: 'image/png', // Assume PNG for transparency
-            // FIX: Added missing 'folderId' property to conform to the Asset type.
             folderId: null,
         };
     } catch (error) {
@@ -383,6 +495,7 @@ Output ONLY the image.`;
 
 
 export const generateIllustration = withRetry(async (
+  ai: GeminiClient,
   backgroundAssets: Asset[],
   charactersToInclude: Character[],
   posePrompt: string,
@@ -392,7 +505,6 @@ export const generateIllustration = withRetry(async (
   includeText: boolean,
 ): Promise<{imageUrl: string; textResponse: string}> => {
   try {
-    // FIX: Use recommended model 'gemini-2.5-flash-image' instead of deprecated 'gemini-2.5-flash-image-preview'.
     const model = 'gemini-2.5-flash-image';
 
     const backgroundParts = backgroundAssets.map(bg => fileToGenerativePart(bg.dataUrl, bg.mimeType));
@@ -484,9 +596,8 @@ Adhere strictly to the art style of the STYLE SOURCE. Output ONLY the final, bea
   }
 });
 
-export const segmentImage = withRetry(async (imageAsset: Asset, maskDataUrl: string): Promise<Asset> => {
+export const segmentImage = withRetry(async (ai: GeminiClient, imageAsset: Asset, maskDataUrl: string): Promise<Asset> => {
     try {
-        // FIX: Use recommended model 'gemini-2.5-flash-image' instead of deprecated 'gemini-2.5-flash-image-preview'.
         const model = 'gemini-2.5-flash-image';
         
         const sourceImagePart = fileToGenerativePart(imageAsset.dataUrl, imageAsset.mimeType);
@@ -547,9 +658,8 @@ export const segmentImage = withRetry(async (imageAsset: Asset, maskDataUrl: str
     }
 });
 
-export const removeBackground = withRetry(async (imageAsset: Asset, keepMaskDataUrl: string | null, removeMaskDataUrl: string | null): Promise<Asset> => {
+export const removeBackground = withRetry(async (ai: GeminiClient, imageAsset: Asset, keepMaskDataUrl: string | null, removeMaskDataUrl: string | null): Promise<Asset> => {
     try {
-        // FIX: Use recommended model 'gemini-2.5-flash-image' instead of deprecated 'gemini-2.5-flash-image-preview'.
         const model = 'gemini-2.5-flash-image';
 
         const parts: any[] = [];
@@ -641,12 +751,12 @@ Your task is to precisely segment the foreground object from the original image 
 });
 
 export const generateFromDrawing = withRetry(async (
+    ai: GeminiClient,
     drawingAsset: Asset,
     prompt: string,
     styleAsset: Asset
 ): Promise<Asset> => {
     try {
-        // FIX: Use recommended model 'gemini-2.5-flash-image' instead of deprecated 'gemini-2.5-flash-image-preview'.
         const model = 'gemini-2.5-flash-image';
 
         const drawingPart = fileToGenerativePart(drawingAsset.dataUrl, drawingAsset.mimeType);

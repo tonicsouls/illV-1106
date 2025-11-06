@@ -1,3 +1,5 @@
+import { type Video } from '@google/genai';
+
 export interface Folder {
   id: string;
   name: string;
@@ -114,23 +116,44 @@ export interface Cover {
 }
 // --- End New Interfaces ---
 
+// --- New Interfaces for Animator ---
+export interface VideoShot {
+  id: string;
+  prompt: string;
+  status: 'pending' | 'generating' | 'ready' | 'failed';
+  videoUrl?: string; // Blob URL for client-side playback
+  operationName?: string;
+  videoObject?: Video; // The object returned by Veo API, used for extension
+  durationSeconds: number;
+  errorMessage?: string;
+  sourceImageUrl?: string;
+  sourcePageId?: string;
+}
+// --- End New Interfaces ---
+
 
 export interface Project {
   id: string;
   title: string;
-  bookSize: string;
-  pages: Page[];
+  type: 'storybook' | 'video';
+  
   characters: Character[];
   styleArchetypes: StyleArchetype[];
   backgrounds: Asset[];
   props: Asset[];
-  automationSetup?: AutomationPageSetup[];
   folders: Folder[];
   compositions: CanvasPage[];
-  // --- New fields for Compiler ---
-  cover: Cover;
-  sequence: string[]; // Array of page IDs
   generationsCompleted: number;
+
+  // Storybook-specific fields
+  bookSize?: string;
+  pages?: Page[];
+  automationSetup?: AutomationPageSetup[];
+  cover?: Cover;
+  sequence?: string[]; 
+  
+  // Animator-specific fields
+  animationTimeline?: VideoShot[];
 }
 
 export interface Settings {

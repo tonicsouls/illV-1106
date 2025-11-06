@@ -1,7 +1,7 @@
 import React from 'react';
 import { Icon } from './Icon';
 
-type View = 'editor' | 'assetStudio' | 'compiler' | 'settings';
+type View = 'editor' | 'assetStudio' | 'animator' | 'compiler' | 'settings';
 
 interface SideMenuProps {
   isCollapsed: boolean;
@@ -13,10 +13,11 @@ interface SideMenuProps {
   onToggleWalkthrough: () => void;
   isMobileOpen: boolean;
   onClose: () => void;
+  activeTool: 'storybook' | 'video';
 }
 
 const NavItem: React.FC<{
-  iconName: 'layout-template' | 'cube' | 'settings' | 'home' | 'help' | 'printer';
+  iconName: 'layout-template' | 'cube' | 'settings' | 'home' | 'help' | 'printer' | 'film';
   label: string;
   isCollapsed: boolean;
   isActive: boolean;
@@ -50,6 +51,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({
   onToggleWalkthrough,
   isMobileOpen,
   onClose,
+  activeTool,
 }) => {
   
   const handleNavigate = (view: View) => {
@@ -67,6 +69,51 @@ export const SideMenu: React.FC<SideMenuProps> = ({
       onClose();
   };
 
+  const storybookNav = (
+    <>
+      <NavItem
+        iconName="layout-template"
+        label="Storyboard"
+        isCollapsed={isCollapsed}
+        isActive={activeView === 'editor'}
+        onClick={() => handleNavigate('editor')}
+      />
+      <NavItem
+        iconName="cube"
+        label="Assets"
+        isCollapsed={isCollapsed}
+        isActive={activeView === 'assetStudio'}
+        onClick={() => handleNavigate('assetStudio')}
+      />
+      <NavItem
+        iconName="printer"
+        label="Publish"
+        isCollapsed={isCollapsed}
+        isActive={activeView === 'compiler'}
+        onClick={() => handleNavigate('compiler')}
+      />
+    </>
+  );
+
+  const videoNav = (
+     <>
+      <NavItem
+        iconName="film"
+        label="Animator"
+        isCollapsed={isCollapsed}
+        isActive={activeView === 'animator'}
+        onClick={() => handleNavigate('animator')}
+      />
+      <NavItem
+        iconName="cube"
+        label="Assets"
+        isCollapsed={isCollapsed}
+        isActive={activeView === 'assetStudio'}
+        onClick={() => handleNavigate('assetStudio')}
+      />
+    </>
+  );
+
   return (
     <nav
       className={`bg-neutral-950 flex flex-col p-3 border-r border-neutral-800
@@ -79,33 +126,13 @@ export const SideMenu: React.FC<SideMenuProps> = ({
         <Icon name="book" className="w-8 h-8 text-yellow-400 flex-shrink-0" />
         {!isCollapsed && (
           <span className="text-lg font-bold text-neutral-200 whitespace-nowrap">
-            Storybook AI
+            {activeTool === 'storybook' ? 'Storybook AI' : 'Animator AI'}
           </span>
         )}
       </div>
 
       <div className="flex-grow space-y-3">
-        <NavItem
-          iconName="layout-template"
-          label="Storyboard"
-          isCollapsed={isCollapsed}
-          isActive={activeView === 'editor'}
-          onClick={() => handleNavigate('editor')}
-        />
-        <NavItem
-          iconName="cube"
-          label="Assets"
-          isCollapsed={isCollapsed}
-          isActive={activeView === 'assetStudio'}
-          onClick={() => handleNavigate('assetStudio')}
-        />
-        <NavItem
-          iconName="printer"
-          label="Publish"
-          isCollapsed={isCollapsed}
-          isActive={activeView === 'compiler'}
-          onClick={() => handleNavigate('compiler')}
-        />
+        {activeTool === 'storybook' ? storybookNav : videoNav}
         <NavItem
           iconName="settings"
           label="Settings"
@@ -124,13 +151,15 @@ export const SideMenu: React.FC<SideMenuProps> = ({
             isActive={false}
             onClick={handleGoHome}
         />
-        <NavItem
-            iconName="help"
-            label="Help Mode"
-            isCollapsed={isCollapsed}
-            isActive={isWalkthroughActive}
-            onClick={handleToggleWalkthrough}
-        />
+        {activeTool === 'storybook' && (
+          <NavItem
+              iconName="help"
+              label="Help Mode"
+              isCollapsed={isCollapsed}
+              isActive={isWalkthroughActive}
+              onClick={handleToggleWalkthrough}
+          />
+        )}
         <button
           onClick={onToggleCollapse}
           className="w-full hidden md:flex items-center gap-4 p-3 rounded-lg text-neutral-500 hover:bg-neutral-800 hover:text-neutral-300"

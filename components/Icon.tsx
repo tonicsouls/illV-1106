@@ -1,7 +1,7 @@
 import React from 'react';
 
 interface IconProps {
-  name: 'upload' | 'book' | 'character' | 'scene' | 'trash' | 'plus' | 'palette' | 'sparkles' | 'select' | 'book-open' | 'download' | 'layout-image-only' | 'layout-text-below' | 'layout-text-right' | 'list' | 'brain' | 'check-circle' | 'pencil' | 'cube' | 'home' | 'settings' | 'chevron-double-left' | 'chevron-double-right' | 'folder-plus' | 'robot' | 'layout-template' | 'copy' | 'clipboard' | 'brush' | 'rectangle' | 'circle' | 'help' | 'pen-tool' | 'printer' | 'eraser' | 'layers';
+  name: 'upload' | 'book' | 'character' | 'scene' | 'trash' | 'plus' | 'palette' | 'sparkles' | 'select' | 'book-open' | 'download' | 'layout-image-only' | 'layout-text-below' | 'layout-text-right' | 'list' | 'brain' | 'check-circle' | 'pencil' | 'cube' | 'home' | 'settings' | 'chevron-double-left' | 'chevron-double-right' | 'folder-plus' | 'robot' | 'layout-template' | 'copy' | 'clipboard' | 'brush' | 'rectangle' | 'circle' | 'help' | 'pen-tool' | 'printer' | 'eraser' | 'layers' | 'film';
   className?: string;
 }
 
@@ -192,6 +192,11 @@ const ICONS: Record<IconProps['name'], React.ReactNode> = {
   layers: (
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
       <path strokeLinecap="round" strokeLinejoin="round" d="M6.115 5.19_l.319 1.913A6 6 0 0_0 12 12h0a6 6 0 0_0 5.566-4.897l.319-1.913A2.25 2.25 0 0_0 15.385 3H8.615a2.25 2.25 0 0_0-2.5 2.19ZM12 12v6M4.212 15.242A2.25 2.25 0 0_0 6.343 18h11.314a2.25 2.25 0 0_0 2.13-2.758L17.25 12a6 6 0 0_0-10.5 0l-2.538 3.242Z" />
+    </svg>
+  ),
+  film: (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M6 3v18M18 3v18M9.75 3h4.5M9.75 21h4.5M3 9.75v4.5M21 9.75v4.5M3 3h18a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
     </svg>
   ),
 };
